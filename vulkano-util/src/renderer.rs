@@ -23,7 +23,7 @@ pub const DEFAULT_IMAGE_FORMAT: Format = Format::R8G8B8A8_UNORM;
 ///
 /// The intended usage of this struct is through [`crate::window::VulkanoWindows`].
 pub struct VulkanoWindowRenderer {
-    window: Arc<Window>,
+    window: Arc<Box<dyn Window>>,
     graphics_queue: Arc<Queue>,
     compute_queue: Arc<Queue>,
     swapchain: Arc<Swapchain>,
@@ -44,11 +44,11 @@ impl VulkanoWindowRenderer {
     /// [`SwapchainCreateInfo`] parameters.
     pub fn new(
         vulkano_context: &VulkanoContext,
-        window: Window,
+        window: Box<dyn Window>,
         descriptor: &WindowDescriptor,
         swapchain_create_info_modify: fn(&mut SwapchainCreateInfo),
     ) -> VulkanoWindowRenderer {
-        let window = Arc::new(window);
+        let window: Arc<Box<dyn Window>> = Arc::new(window);
 
         // Create swap chain & frame(s) to which we'll render
         let (swap_chain, final_views) = Self::create_swapchain(
@@ -79,7 +79,7 @@ impl VulkanoWindowRenderer {
     /// can be modified with the `swapchain_create_info_modify` function passed as an input.
     fn create_swapchain(
         device: Arc<Device>,
-        window: &Arc<Window>,
+        window: &Arc<Box<dyn Window>>,
         window_descriptor: &WindowDescriptor,
         swapchain_create_info_modify: fn(&mut SwapchainCreateInfo),
     ) -> (Arc<Swapchain>, Vec<Arc<ImageView>>) {
@@ -97,7 +97,7 @@ impl VulkanoWindowRenderer {
             let mut create_info = SwapchainCreateInfo {
                 min_image_count: surface_capabilities.min_image_count.max(2),
                 image_format,
-                image_extent: window.inner_size().into(),
+                image_extent: window.surface_size().into(),
                 image_usage: ImageUsage::COLOR_ATTACHMENT,
                 composite_alpha: surface_capabilities
                     .supported_composite_alpha
@@ -161,14 +161,14 @@ impl VulkanoWindowRenderer {
 
     /// Winit window (you can manipulate the window through this).
     #[inline]
-    pub fn window(&self) -> &Window {
+    pub fn window(&self) -> &Box<dyn Window> {
         &self.window
     }
 
     /// Size of the physical window.
     #[inline]
     pub fn window_size(&self) -> [f32; 2] {
-        let size = self.window().inner_size();
+        let size = self.window().surface_size();
         [size.width as f32, size.height as f32]
     }
 
@@ -189,7 +189,7 @@ impl VulkanoWindowRenderer {
     /// Return scale factor accounted window size.
     #[inline]
     pub fn resolution(&self) -> [f32; 2] {
-        let size = self.window().inner_size();
+        let size = self.window().surface_size();
         let scale_factor = self.window().scale_factor();
         [
             (size.width as f64 / scale_factor) as f32,
@@ -339,7 +339,7 @@ impl VulkanoWindowRenderer {
 
     /// Recreates swapchain images and image views which follow the window size.
     fn recreate_swapchain_and_views(&mut self) {
-        let image_extent: [u32; 2] = self.window().inner_size().into();
+        let image_extent: [u32; 2] = self.window().surface_size().into();
 
         if image_extent.contains(&0) {
             return;

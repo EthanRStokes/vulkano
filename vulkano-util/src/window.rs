@@ -11,6 +11,7 @@ use winit::{
     event_loop::ActiveEventLoop,
     window::{CursorGrabMode, WindowId},
 };
+use winit::monitor::Fullscreen;
 
 /// A struct organizing windows and their corresponding renderers. This makes it easy to handle
 /// multiple windows.
@@ -42,28 +43,32 @@ impl VulkanoWindows {
     /// [`WindowDescriptor`] input and swapchain creation modifications.
     pub fn create_window(
         &mut self,
-        event_loop: &ActiveEventLoop,
+        event_loop: &dyn ActiveEventLoop,
         vulkano_context: &VulkanoContext,
         window_descriptor: &WindowDescriptor,
         swapchain_create_info_modify: fn(&mut SwapchainCreateInfo),
     ) -> WindowId {
-        let mut winit_window_attributes = winit::window::Window::default_attributes();
+        let mut winit_window_attributes = winit::window::WindowAttributes::default();
 
         winit_window_attributes = match window_descriptor.mode {
             WindowMode::BorderlessFullscreen => winit_window_attributes.with_fullscreen(Some(
-                winit::window::Fullscreen::Borderless(event_loop.primary_monitor()),
+                Fullscreen::Borderless(event_loop.primary_monitor()),
             )),
             WindowMode::Fullscreen => {
-                winit_window_attributes.with_fullscreen(Some(winit::window::Fullscreen::Exclusive(
+                winit_window_attributes.with_fullscreen(Some(Fullscreen::Exclusive(
+                    event_loop.primary_monitor().unwrap(),
                     get_best_videomode(&event_loop.primary_monitor().unwrap()),
                 )))
             }
             WindowMode::SizedFullscreen => winit_window_attributes.with_fullscreen(Some(
-                winit::window::Fullscreen::Exclusive(get_fitting_videomode(
-                    &event_loop.primary_monitor().unwrap(),
-                    window_descriptor.width as u32,
-                    window_descriptor.height as u32,
-                )),
+                Fullscreen::Exclusive(
+                    event_loop.primary_monitor().unwrap(),
+                    get_fitting_videomode(
+                        &event_loop.primary_monitor().unwrap(),
+                        window_descriptor.width as u32,
+                        window_descriptor.height as u32,
+                    )
+                ),
             )),
             _ => {
                 let WindowDescriptor {
@@ -95,9 +100,9 @@ impl VulkanoWindows {
 
                 if let Some(sf) = scale_factor_override {
                     winit_window_attributes
-                        .with_inner_size(LogicalSize::new(*width, *height).to_physical::<f64>(*sf))
+                        .with_surface_size(LogicalSize::new(*width, *height).to_physical::<f64>(*sf))
                 } else {
-                    winit_window_attributes.with_inner_size(LogicalSize::new(*width, *height))
+                    winit_window_attributes.with_surface_size(LogicalSize::new(*width, *height))
                 }
             }
             .with_resizable(window_descriptor.resizable)
@@ -118,10 +123,10 @@ impl VulkanoWindows {
         let winit_window_attributes =
             if constraints.max_width.is_finite() && constraints.max_height.is_finite() {
                 winit_window_attributes
-                    .with_min_inner_size(min_inner_size)
-                    .with_max_inner_size(max_inner_size)
+                    .with_min_surface_size(min_inner_size)
+                    .with_max_surface_size(max_inner_size)
             } else {
-                winit_window_attributes.with_min_inner_size(min_inner_size)
+                winit_window_attributes.with_min_surface_size(min_inner_size)
             };
 
         #[allow(unused_mut)]
@@ -133,7 +138,7 @@ impl VulkanoWindows {
         if window_descriptor.cursor_locked {
             match winit_window.set_cursor_grab(CursorGrabMode::Confined) {
                 Ok(_) => {}
-                Err(winit::error::ExternalError::NotSupported(_)) => {}
+                Err(winit::error::RequestError::NotSupported(_)) => {}
                 Err(err) => panic!("{:?}", err),
             }
         }
@@ -180,7 +185,7 @@ impl VulkanoWindows {
 
     /// Get a reference to the primary winit window.
     #[inline]
-    pub fn get_primary_window(&self) -> Option<&winit::window::Window> {
+    pub fn get_primary_window(&self) -> Option<&Box<dyn winit::window::Window>> {
         if self.primary.is_some() {
             self.get_window(self.primary.unwrap())
         } else {
@@ -202,7 +207,7 @@ impl VulkanoWindows {
 
     /// Get a reference to the winit window by winit window id.
     #[inline]
-    pub fn get_window(&self, id: WindowId) -> Option<&winit::window::Window> {
+    pub fn get_window(&self, id: WindowId) -> Option<&Box<dyn winit::window::Window>> {
         self.windows.get(&id).map(|v_window| v_window.window())
     }
 
@@ -240,7 +245,7 @@ fn get_fitting_videomode(
     monitor: &winit::monitor::MonitorHandle,
     width: u32,
     height: u32,
-) -> winit::monitor::VideoModeHandle {
+) -> winit::monitor::VideoMode {
     let mut modes = monitor.video_modes().collect::<Vec<_>>();
 
     fn abs_diff(a: u32, b: u32) -> u32 {
@@ -268,7 +273,7 @@ fn get_fitting_videomode(
     modes.first().unwrap().clone()
 }
 
-fn get_best_videomode(monitor: &winit::monitor::MonitorHandle) -> winit::monitor::VideoModeHandle {
+fn get_best_videomode(monitor: &winit::monitor::MonitorHandle) -> winit::monitor::VideoMode {
     let mut modes = monitor.video_modes().collect::<Vec<_>>();
     modes.sort_by(|a, b| {
         use std::cmp::Ordering::*;

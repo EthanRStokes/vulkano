@@ -71,7 +71,7 @@ smallvec = "1.8"
 syn = "2.0"
 thread_local = "1.1"
 vk-parse = "0.15"
-winit = "0.30"
+winit = "0.31.0-beta.2"
 x11-dl = "2.0"
 x11rb = "0.13"
 
